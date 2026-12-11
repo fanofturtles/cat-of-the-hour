@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Cat of the Hour</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background-color: #1e1e2e;
+      color: white;
+      margin-top: 40px;
+    }
+    img {
+      max-width: 90%;
+      max-height: 70vh;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+    #timer-text {
+      margin-top: 15px;
+      font-size: 18px;
+      color: #a6adc8;
+    }
+  </style>
+</head>
+<body>
+  <h1>Cat of the Hour</h1>
+  <img id="cat-pic" src="" alt="Loading cat...">
+  <p id="timer-text">Loading timer...</p>
+
+  <script>
+    const RAW_HOST = "https://" + "raw." + "githubusercontent.com";
+    const RAW_PATH = "/fanofturtles/cat-of-the-hour/main/cat.json";
+    let currentCatId = null;
+
+    async function fetchHourlyCat() {
+      try {
+        const res = await fetch(RAW_HOST + RAW_PATH + "?t=" + Math.floor(Date.now() / 60000));
+        const data = await res.json();
+
+        if (data.id && data.id !== currentCatId) {
+          currentCatId = data.id;
+          document.getElementById("cat-pic").src = data.url || ("https://cataas.com" + "/cat/" + data.id);
+        }
+      } catch (e) {
+        console.error("Failed to load cat from GitHub", e);
+      }
+    }
+
+    function updateTimer() {
+      const now = Date.now();
+      const msLeft = 3600000 - (now % 3600000);
+      const mins = Math.floor(msLeft / 60000);
+      const secs = Math.floor((msLeft % 60000) / 1000);
+      document.getElementById("timer-text").innerText = 
+        "Next cat in " + mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
+    }
+
+    fetchHourlyCat();
+    updateTimer();
+    setInterval(fetchHourlyCat, 60000);
+    setInterval(updateTimer, 1000);
+  </script>
+</body>
+</html>
