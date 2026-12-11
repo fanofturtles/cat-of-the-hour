@@ -16,7 +16,8 @@ jobs:
 
       - name: Fetch new cat ID and save to cat.json
         run: |
-          curl -s "https://cataas.com" > cat.json
+          BASE="https://cataas.com"
+          curl -s "${BASE}/cat?json=true" > cat.json
 
       - name: Commit updated cat.json
         run: |
