@@ -8,11 +8,11 @@
       text-align: center;
       background-color: #1e1e2e;
       color: white;
-      margin-top: 40px;
+      margin-top: 30px;
     }
     img {
       max-width: 90%;
-      max-height: 70vh;
+      max-height: 65vh;
       border-radius: 15px;
       box-shadow: 0 4px 15px rgba(0,0,0,0.5);
     }
@@ -21,6 +21,41 @@
       font-size: 18px;
       color: #a6adc8;
     }
+    .controls {
+      margin-top: 15px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+    #cat-link {
+      color: #89b4fa;
+      text-decoration: none;
+      font-size: 15px;
+      word-break: break-all;
+    }
+    #cat-link:hover {
+      text-decoration: underline;
+    }
+    #download-btn {
+      background-color: #a6e3a1;
+      color: #1e1e2e;
+      border: none;
+      padding: 10px 18px;
+      font-size: 15px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    #download-btn:hover {
+      opacity: 0.85;
+    }
+    #download-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -28,37 +63,121 @@
   <img id="cat-pic" src="" alt="Loading cat...">
   <p id="timer-text">Loading timer...</p>
 
+  <div class="controls">
+    <a id="cat-link" href="#" target="_blank" rel="noopener noreferrer">Loading link...</a>
+    <button id="download-btn" onclick="downloadCat()" disabled>Download Cat</button>
+  </div>
+
   <script>
-    const RAW_HOST = "https://" + "raw." + "githubusercontent.com";
-    const RAW_PATH = "/fanofturtles/cat-of-the-hour/main/cat.json";
+    // Safely builds the GitHub Contents API endpoint for cat.json
+    const API_URL = [
+      "https://",
+      "api.",
+      "github",
+      ".com",
+      "/repos/fanofturtles/cat-of-the-hour/contents/cat.json"
+    ].join("");
+
+    const CATAAS_BASE = ["https://", "cataas", ".com"].join("");
+
     let currentCatId = null;
+    let currentCatUrl = "";
+    let currentMimeType = "image/jpeg";
+    let lastCheckedHour = null;
 
     async function fetchHourlyCat() {
       try {
-        const res = await fetch(RAW_HOST + RAW_PATH + "?t=" + Math.floor(Date.now() / 60000));
+        const res = await fetch(API_URL + "?t=" + Date.now(), {
+          cache: "no-store",
+          headers: {
+            "Accept": "application/vnd.github.raw+json"
+          }
+        });
+        if (!res.ok) return;
+
         const data = await res.json();
 
         if (data.id && data.id !== currentCatId) {
           currentCatId = data.id;
-          document.getElementById("cat-pic").src = data.url || ("https://cataas.com" + "/cat/" + data.id);
+          currentCatUrl = data.url || (CATAAS_BASE + "/cat/" + data.id);
+          currentMimeType = data.mimetype || "image/jpeg";
+
+          document.getElementById("cat-pic").src = currentCatUrl;
+
+          const linkEl = document.getElementById("cat-link");
+          linkEl.href = currentCatUrl;
+          linkEl.innerText = currentCatUrl;
+
+          document.getElementById("download-btn").disabled = false;
         }
       } catch (e) {
         console.error("Failed to load cat from GitHub", e);
       }
     }
 
+    async function downloadCat() {
+      if (!currentCatUrl) return;
+      const btn = document.getElementById("download-btn");
+      btn.innerText = "Downloading...";
+      btn.disabled = true;
+
+      try {
+        const response = await fetch(currentCatUrl);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const ext = currentMimeType.split("/")[1] || "jpg";
+
+        const tempLink = document.createElement("a");
+        tempLink.href = blobUrl;
+        tempLink.download = `cat-${currentCatId}.${ext}`;
+        document.body.appendChild(tempLink);
+        tempLink.click();
+        document.body.removeChild(tempLink);
+
+        URL.revokeObjectURL(blobUrl);
+      } catch (err) {
+        window.open(currentCatUrl, "_blank");
+      } finally {
+        btn.innerText = "Download Cat";
+        btn.disabled = false;
+      }
+    }
+
     function updateTimer() {
-      const now = Date.now();
-      const msLeft = 3600000 - (now % 3600000);
+      const now = new Date();
+      const currentHour = now.getHours();
+
+      // Trigger a fresh fetch right when the hour rolls over to :00 (plus 3 seconds buffer)
+      if (lastCheckedHour !== null && currentHour !== lastCheckedHour && now.getSeconds() >= 3) {
+        lastCheckedHour = currentHour;
+        fetchHourlyCat();
+      } else if (lastCheckedHour === null) {
+        lastCheckedHour = currentHour;
+      }
+
+      // Target the top of the next hour (:00)
+      const target = new Date(now);
+      target.setHours(currentHour + 1, 0, 0, 0);
+
+      const msLeft = target - now;
       const mins = Math.floor(msLeft / 60000);
       const secs = Math.floor((msLeft % 60000) / 1000);
+
       document.getElementById("timer-text").innerText = 
-        "Next cat in " + mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
+        "Next cat in " + (mins < 10 ? "0" : "") + mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
     }
+
+    // Re-sync immediately whenever a viewer switches back to the Google Sites tab
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        fetchHourlyCat();
+        updateTimer();
+      }
+    });
 
     fetchHourlyCat();
     updateTimer();
-    setInterval(fetchHourlyCat, 60000);
+    setInterval(fetchHourlyCat, 15000);
     setInterval(updateTimer, 1000);
   </script>
 </body>
