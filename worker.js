@@ -1,11 +1,13 @@
 export default {
   async scheduled(event, env, ctx) {
-    await updateCat(env);
+    const result = await updateCat(env);
+    console.log(result);
   },
 
   async fetch(request, env, ctx) {
-    const result = await updateCat(env);
-    return new Response(result, { status: 200 });
+    return new Response("Cat-of-the-hour runs on an hourly schedule.", {
+      status: 200,
+    });
   },
 };
 
@@ -37,6 +39,7 @@ async function updateCat(env) {
   const headers = {
     Authorization: `Bearer ${env.GH_TOKEN}`,
     Accept: "application/vnd.github+json",
+    "Content-Type": "application/json",
     "User-Agent": "Cloudflare-CatBot",
   };
 
