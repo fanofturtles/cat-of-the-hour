@@ -5,6 +5,32 @@ export default {
   },
 
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    // Handle direct file download requests
+    if (url.searchParams.has("download")) {
+      const targetUrl = url.searchParams.get("url");
+      const filename = url.searchParams.get("filename") || "cat.jpg";
+
+      if (!targetUrl) {
+        return new Response("Missing image URL", { status: 400 });
+      }
+
+      const imgRes = await fetch(targetUrl);
+      if (!imgRes.ok) {
+        return new Response("Failed to fetch image", { status: 502 });
+      }
+
+      const headers = new Headers(imgRes.headers);
+      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
+      headers.set("Access-Control-Allow-Origin", "*");
+
+      return new Response(imgRes.body, {
+        status: 200,
+        headers,
+      });
+    }
+
     return new Response("Cat-of-the-hour runs on an hourly schedule.", {
       status: 200,
     });
