@@ -81,9 +81,9 @@
     let currentDisplayUrl = "";
     let currentPublicUrl = "";
     let currentMimeType = "image/jpeg";
-    let lastCheckedHour = null;
+    let fetchedForHour = null;
 
-    async function fetchHourlyCat() {
+    async function fetchHourlyCat(retryCount = 0) {
       try {
         const res = await fetch(API_URL + "?t=" + Date.now(), {
           cache: "no-store",
@@ -94,6 +94,12 @@
         if (!res.ok) return;
 
         const data = await res.json();
+
+        // If the Worker hasn't finished committing yet right at :00, retry up to 3 times (every 3s)
+        if (data.id && data.id === currentCatId && retryCount < 3) {
+          setTimeout(() => fetchHourlyCat(retryCount + 1), 3000);
+          return;
+        }
 
         if (data.id && data.id !== currentCatId) {
           currentCatId = data.id;
@@ -121,7 +127,6 @@
       btn.disabled = true;
 
       try {
-        // Fetching a data: URL happens 100% locally in the browser with no CORS issues
         const response = await fetch(currentDisplayUrl);
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
@@ -147,34 +152,41 @@
       const now = new Date();
       const currentHour = now.getHours();
 
-      if (lastCheckedHour !== null && currentHour !== lastCheckedHour && now.getSeconds() >= 3) {
-        lastCheckedHour = currentHour;
-        fetchHourlyCat();
-      } else if (lastCheckedHour === null) {
-        lastCheckedHour = currentHour;
-      }
-
+      // Target the top of the next hour (:00)
       const target = new Date(now);
       target.setHours(currentHour + 1, 0, 0, 0);
 
       const msLeft = target - now;
-      const mins = Math.floor(msLeft / 60000);
-      const secs = Math.floor((msLeft % 60000) / 1000);
+      const totalSecs = Math.ceil(msLeft / 1000);
+      const mins = Math.floor(totalSecs / 60) % 60;
+      const secs = totalSecs % 60;
+
+      // When the timer hits 00m 00s (or the hour rolls over), fetch the new cat once
+      if (fetchedForHour !== null && fetchedForHour !== currentHour) {
+        fetchedForHour = currentHour;
+        fetchHourlyCat();
+      }
 
       document.getElementById("timer-text").innerText = 
         "Next cat in " + (mins < 10 ? "0" : "") + mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
     }
 
+    // Only check on tab return if the hour actually rolled over while the tab was hidden
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
-        fetchHourlyCat();
+        const nowHour = new Date().getHours();
+        if (fetchedForHour !== nowHour) {
+          fetchedForHour = nowHour;
+          fetchHourlyCat();
+        }
         updateTimer();
       }
     });
 
+    // Initial load
+    fetchedForHour = new Date().getHours();
     fetchHourlyCat();
     updateTimer();
-    setInterval(fetchHourlyCat, 60000);
     setInterval(updateTimer, 1000);
   </script>
 </body>
