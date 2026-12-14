@@ -69,6 +69,9 @@
   </div>
 
   <script>
+    // Replace YOUR_WORKER_SUBDOMAIN with your actual Cloudflare Worker URL
+    const WORKER_URL = ["https://", "YOUR_WORKER_SUBDOMAIN", ".workers.dev"].join("");
+
     // Safely builds the GitHub Contents API endpoint for cat.json
     const API_URL = [
       "https://",
@@ -113,39 +116,25 @@
       }
     }
 
-    async function downloadCat() {
+    function downloadCat() {
       if (!currentCatUrl) return;
-      const btn = document.getElementById("download-btn");
-      btn.innerText = "Downloading...";
-      btn.disabled = true;
+      const ext = currentMimeType.split("/")[1] || "jpg";
+      const filename = `cat-${currentCatId}.${ext}`;
 
-      try {
-        const response = await fetch(currentCatUrl);
-        const blob = await response.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const ext = currentMimeType.split("/")[1] || "jpg";
+      const downloadUrl = `${WORKER_URL}?download=1&url=${encodeURIComponent(currentCatUrl)}&filename=${encodeURIComponent(filename)}`;
 
-        const tempLink = document.createElement("a");
-        tempLink.href = blobUrl;
-        tempLink.download = `cat-${currentCatId}.${ext}`;
-        document.body.appendChild(tempLink);
-        tempLink.click();
-        document.body.removeChild(tempLink);
-
-        URL.revokeObjectURL(blobUrl);
-      } catch (err) {
-        window.open(currentCatUrl, "_blank");
-      } finally {
-        btn.innerText = "Download Cat";
-        btn.disabled = false;
-      }
+      const tempLink = document.createElement("a");
+      tempLink.href = downloadUrl;
+      tempLink.download = filename;
+      document.body.appendChild(tempLink);
+      tempLink.click();
+      document.body.removeChild(tempLink);
     }
 
     function updateTimer() {
       const now = new Date();
       const currentHour = now.getHours();
 
-      // Trigger a fresh fetch right when the hour rolls over to :00 (plus 3 seconds buffer)
       if (lastCheckedHour !== null && currentHour !== lastCheckedHour && now.getSeconds() >= 3) {
         lastCheckedHour = currentHour;
         fetchHourlyCat();
@@ -153,7 +142,6 @@
         lastCheckedHour = currentHour;
       }
 
-      // Target the top of the next hour (:00)
       const target = new Date(now);
       target.setHours(currentHour + 1, 0, 0, 0);
 
@@ -165,7 +153,6 @@
         "Next cat in " + (mins < 10 ? "0" : "") + mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
     }
 
-    // Re-sync immediately whenever a viewer switches back to the Google Sites tab
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         fetchHourlyCat();
