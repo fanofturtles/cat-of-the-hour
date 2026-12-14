@@ -69,10 +69,6 @@
   </div>
 
   <script>
-    // Replace YOUR_WORKER_SUBDOMAIN with your actual Cloudflare Worker URL
-    const WORKER_URL = ["https://", "YOUR_WORKER_SUBDOMAIN", ".workers.dev"].join("");
-
-    // Safely builds the GitHub Contents API endpoint for cat.json
     const API_URL = [
       "https://",
       "api.",
@@ -82,7 +78,8 @@
     ].join("");
 
     let currentCatId = null;
-    let currentCatUrl = "";
+    let currentDisplayUrl = "";
+    let currentPublicUrl = "";
     let currentMimeType = "image/jpeg";
     let lastCheckedHour = null;
 
@@ -98,16 +95,17 @@
 
         const data = await res.json();
 
-        if (data.id && data.id !== currentCatId && data.url) {
+        if (data.id && data.id !== currentCatId) {
           currentCatId = data.id;
-          currentCatUrl = data.url;
+          currentDisplayUrl = data.data_url || data.url;
+          currentPublicUrl = data.url;
           currentMimeType = data.mimetype || "image/jpeg";
 
-          document.getElementById("cat-pic").src = currentCatUrl;
+          document.getElementById("cat-pic").src = currentDisplayUrl;
 
           const linkEl = document.getElementById("cat-link");
-          linkEl.href = currentCatUrl;
-          linkEl.innerText = currentCatUrl;
+          linkEl.href = currentPublicUrl;
+          linkEl.innerText = currentPublicUrl;
 
           document.getElementById("download-btn").disabled = false;
         }
@@ -116,19 +114,33 @@
       }
     }
 
-    function downloadCat() {
-      if (!currentCatUrl) return;
-      const ext = currentMimeType.split("/")[1] || "jpg";
-      const filename = `cat-${currentCatId}.${ext}`;
+    async function downloadCat() {
+      if (!currentDisplayUrl) return;
+      const btn = document.getElementById("download-btn");
+      btn.innerText = "Downloading...";
+      btn.disabled = true;
 
-      const downloadUrl = `${WORKER_URL}?download=1&url=${encodeURIComponent(currentCatUrl)}&filename=${encodeURIComponent(filename)}`;
+      try {
+        // Fetching a data: URL happens 100% locally in the browser with no CORS issues
+        const response = await fetch(currentDisplayUrl);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const ext = (currentMimeType.split("/")[1] || "jpg").replace("jpeg", "jpg");
 
-      const tempLink = document.createElement("a");
-      tempLink.href = downloadUrl;
-      tempLink.download = filename;
-      document.body.appendChild(tempLink);
-      tempLink.click();
-      document.body.removeChild(tempLink);
+        const tempLink = document.createElement("a");
+        tempLink.href = blobUrl;
+        tempLink.download = `cat-${currentCatId}.${ext}`;
+        document.body.appendChild(tempLink);
+        tempLink.click();
+        document.body.removeChild(tempLink);
+
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      } catch (err) {
+        window.open(currentPublicUrl, "_blank");
+      } finally {
+        btn.innerText = "Download Cat";
+        btn.disabled = false;
+      }
     }
 
     function updateTimer() {
