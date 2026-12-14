@@ -5,32 +5,6 @@ export default {
   },
 
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-
-    // Handle direct file download requests
-    if (url.searchParams.has("download")) {
-      const targetUrl = url.searchParams.get("url");
-      const filename = url.searchParams.get("filename") || "cat.jpg";
-
-      if (!targetUrl) {
-        return new Response("Missing image URL", { status: 400 });
-      }
-
-      const imgRes = await fetch(targetUrl);
-      if (!imgRes.ok) {
-        return new Response("Failed to fetch image", { status: 502 });
-      }
-
-      const headers = new Headers(imgRes.headers);
-      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
-      headers.set("Access-Control-Allow-Origin", "*");
-
-      return new Response(imgRes.body, {
-        status: 200,
-        headers,
-      });
-    }
-
     return new Response("Cat-of-the-hour runs on an hourly schedule.", {
       status: 200,
     });
@@ -43,8 +17,8 @@ async function updateCat(env) {
   const PATH = "cat.json";
   const BRANCH = "main";
 
-  // 1. Fetch random cat metadata from TheCatAPI
-  const catApiEndpoint = ["https://", "api.", "thecatapi", ".com", "/v1/images/search"].join("");
+  // 1. Fetch a medium-sized random cat from TheCatAPI so it fits cleanly in cat.json
+  const catApiEndpoint = ["https://", "api.", "thecatapi", ".com", "/v1/images/search?size=med"].join("");
   const catRes = await fetch(catApiEndpoint, {
     headers: {
       "x-api-key": "DEMO-API-KEY",
@@ -56,17 +30,23 @@ async function updateCat(env) {
   const cat = data[0];
   if (!cat || !cat.url) return "No cat image returned from TheCatAPI";
 
-  // Detect mimetype from the file extension (.jpg, .png, .gif, .webp)
-  const ext = cat.url.split(".").pop().split("?")[0].toLowerCase();
-  const mimeMap = {
-    png: "image/png",
-    gif: "image/gif",
-    webp: "image/webp",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-  };
+  // 2. Download the actual image bytes on Cloudflare's server
+  const imgRes = await fetch(cat.url);
+  if (!imgRes.ok) return `Failed to download image bytes: ${imgRes.status}`;
 
-  // Extract breed names into tags if available
+  const mimeType = imgRes.headers.get("content-type") || "image/jpeg";
+  const imgBuffer = await imgRes.arrayBuffer();
+  const imgBytes = new Uint8Array(imgBuffer);
+
+  // Convert image bytes to Base64 in chunks to avoid call-stack limits
+  let binary = "";
+  const chunkSize = 8192;
+  for (let i = 0; i < imgBytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...imgBytes.subarray(i, i + chunkSize));
+  }
+  const base64Image = btoa(binary);
+  const dataUrl = `data:${mimeType};base64,${base64Image}`;
+
   const tags = Array.isArray(cat.breeds)
     ? cat.breeds.map((b) => b.name.toLowerCase())
     : [];
@@ -76,10 +56,11 @@ async function updateCat(env) {
     tags: tags,
     created_at: new Date().toISOString(),
     url: cat.url,
-    mimetype: mimeMap[ext] || "image/jpeg",
+    data_url: dataUrl,
+    mimetype: mimeType,
   };
 
-  // 2. Get existing cat.json SHA from GitHub
+  // 3. Get existing cat.json SHA from GitHub
   const ghApi = ["https://", "api.", "github", ".com"].join("");
   const ghUrl = `${ghApi}/repos/${OWNER}/${REPO}/contents/${PATH}`;
   const headers = {
@@ -96,10 +77,14 @@ async function updateCat(env) {
     sha = fileData.sha;
   }
 
-  // 3. Encode and commit immediately
-  const jsonString = JSON.stringify(newCat, null, 2);
+  // 4. Encode JSON safely in chunks and commit to GitHub
+  const jsonString = JSON.stringify(newCat);
   const utf8Bytes = new TextEncoder().encode(jsonString);
-  const updatedContent = btoa(String.fromCharCode(...utf8Bytes));
+  let jsonBinary = "";
+  for (let i = 0; i < utf8Bytes.length; i += chunkSize) {
+    jsonBinary += String.fromCharCode(...utf8Bytes.subarray(i, i + chunkSize));
+  }
+  const updatedContent = btoa(jsonBinary);
 
   const putRes = await fetch(ghUrl, {
     method: "PUT",
