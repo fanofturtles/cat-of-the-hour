@@ -17,24 +17,44 @@ async function updateCat(env) {
   const PATH = "cat.json";
   const BRANCH = "main";
 
-  // 1. Fetch random cat metadata from CATAAS
-  const cataasBase = "https://cataas.com";
-  const catRes = await fetch(cataasBase + "/cat?json=true");
-  if (!catRes.ok) return `Failed to fetch from CATAAS: ${catRes.status}`;
+  // 1. Fetch random cat metadata from TheCatAPI
+  const catApiEndpoint = ["https://", "api.", "thecatapi", ".com", "/v1/images/search"].join("");
+  const catRes = await fetch(catApiEndpoint, {
+    headers: {
+      "x-api-key": "DEMO-API-KEY",
+    },
+  });
+  if (!catRes.ok) return `Failed to fetch from TheCatAPI: ${catRes.status}`;
 
   const data = await catRes.json();
-  const catId = data._id || data.id;
+  const cat = data[0];
+  if (!cat || !cat.url) return "No cat image returned from TheCatAPI";
+
+  // Detect mimetype from the file extension (.jpg, .png, .gif, .webp)
+  const ext = cat.url.split(".").pop().split("?")[0].toLowerCase();
+  const mimeMap = {
+    png: "image/png",
+    gif: "image/gif",
+    webp: "image/webp",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+  };
+
+  // Extract breed names into tags if available
+  const tags = Array.isArray(cat.breeds)
+    ? cat.breeds.map((b) => b.name.toLowerCase())
+    : [];
 
   const newCat = {
-    id: catId,
-    tags: data.tags || [],
-    created_at: data.createdAt || data.created_at,
-    url: `${cataasBase}/cat/${catId}?position=center`,
-    mimetype: data.mimetype || "image/jpeg",
+    id: String(cat.id),
+    tags: tags,
+    created_at: new Date().toISOString(),
+    url: cat.url,
+    mimetype: mimeMap[ext] || "image/jpeg",
   };
 
   // 2. Get existing cat.json SHA from GitHub
-  const ghApi = "https://api." + "github.com";
+  const ghApi = ["https://", "api.", "github", ".com"].join("");
   const ghUrl = `${ghApi}/repos/${OWNER}/${REPO}/contents/${PATH}`;
   const headers = {
     Authorization: `Bearer ${env.GH_TOKEN}`,
@@ -67,7 +87,7 @@ async function updateCat(env) {
   });
 
   if (putRes.ok) {
-    return `Success! Updated cat.json with cat ${catId}`;
+    return `Success! Updated cat.json with cat ${cat.id}`;
   } else {
     const err = await putRes.text();
     return `GitHub Error (${putRes.status}): ${err}`;
