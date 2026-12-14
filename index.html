@@ -78,8 +78,6 @@
       "/repos/fanofturtles/cat-of-the-hour/contents/cat.json"
     ].join("");
 
-    const CATAAS_BASE = ["https://", "cataas", ".com"].join("");
-
     let currentCatId = null;
     let currentCatUrl = "";
     let currentMimeType = "image/jpeg";
@@ -97,9 +95,9 @@
 
         const data = await res.json();
 
-        if (data.id && data.id !== currentCatId) {
+        if (data.id && data.id !== currentCatId && data.url) {
           currentCatId = data.id;
-          currentCatUrl = data.url || (CATAAS_BASE + "/cat/" + data.id);
+          currentCatUrl = data.url;
           currentMimeType = data.mimetype || "image/jpeg";
 
           document.getElementById("cat-pic").src = currentCatUrl;
